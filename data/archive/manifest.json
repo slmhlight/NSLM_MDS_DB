@@ -2,6 +2,14 @@
  "format": 1,
  "payloads": [
   {
+   "file": "machines_2026-12-22.enc",
+   "kind": "machines",
+   "date": "2026-12-22",
+   "key_id": "2026-12-22",
+   "size": 15468797,
+   "v": "d849ac09d848"
+  },
+  {
    "file": "machines_2026-12-01.enc",
    "kind": "machines",
    "date": "2026-12-01",
@@ -56,6 +64,14 @@
    "key_id": "2026-08-13",
    "size": 10141241,
    "v": "ad7ece303fce"
+  },
+  {
+   "file": "material_db_2026-12-22.enc",
+   "kind": "material_db",
+   "date": "2026-12-22",
+   "key_id": "2026-12-22",
+   "size": 888365,
+   "v": "9bb25d63d2ea"
   },
   {
    "file": "material_db_2026-12-01.enc",
@@ -154,6 +170,14 @@
    "v": "f25762d9f6aa"
   },
   {
+   "file": "powders_2026-12-22.enc",
+   "kind": "powders",
+   "date": "2026-12-22",
+   "key_id": "2026-12-22",
+   "size": 98383,
+   "v": "749c9f206855"
+  },
+  {
    "file": "powders_2026-12-01.enc",
    "kind": "powders",
    "date": "2026-12-01",
@@ -210,12 +234,12 @@
    "v": "e3c19a3b1b17"
   },
   {
-   "file": "ui/tr_2026-10-25.enc",
+   "file": "ui/tr_2026-12-22.enc",
    "kind": "tr",
-   "date": "2026-12-01",
-   "key_id": "2026-10-25",
+   "date": "2026-12-22",
+   "key_id": "2026-12-22",
    "size": 4934,
-   "v": "dd83d6448d32"
+   "v": "ce966d1ecd35"
   }
  ]
 }
