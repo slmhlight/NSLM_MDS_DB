@@ -227,7 +227,8 @@ const GATE_DESC = [["A", "marketed for AM/PBF"], ["B", "PSD suits LPBF"], ["C", 
 export function detailRows(r) {
   const noCut = hasPsd(r) ? "" : truthy(r.psd_note) ? " — PSD cut not published (see PSD note)" : " — PSD cut not published";
   const fit = r.psd_pbf_suitable === true
-    ? span("color:#1a6a3a;font-weight:bold", hasPsd(r) ? "● LPBF-suitable cut" : `● LPBF grade per supplier${noCut}`)
+    ? span("color:#1a6a3a;font-weight:bold", hasPsd(r) ? (truthy(r.psd_note) ? "● LPBF-suitable (see PSD note for the cut)"
+      : "● LPBF-suitable cut") : `● LPBF grade per supplier${noCut}`)
     : r.psd_pbf_suitable === false ? span("color:#b03030;font-weight:bold", `○ coarse — EBM / DED / binder-jet, not LPBF${noCut}`)
       : span("color:#888", hasPsd(r) ? "? LPBF fit not assessed" : "? PSD not published");
   const oemPw = truthy(r.oem_machines_tested) ? r.oem_machines_tested.map((x) => strValue(x)) : [];
