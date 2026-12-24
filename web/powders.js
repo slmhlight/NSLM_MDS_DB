@@ -104,7 +104,9 @@ const gatesOf = (r) => r._gates || new Set();
 const fmtGates = (r) => ["A", "B", "C"].map((x) => (gatesOf(r).has(x) ? x : "·")).join("");
 // C is worth most - it is the only gate backed by a real machine.
 const gatesSort = (r) => (gatesOf(r).has("C") ? 4 : 0) + (gatesOf(r).has("B") ? 2 : 0) + (gatesOf(r).has("A") ? 1 : 0);
-const fmtLpbf = (r) => (r.psd_pbf_suitable === true ? "● LPBF" : r.psd_pbf_suitable === false ? "○ coarse" : "? n/a");
+const hasPsd = (r) => fmtPsd(r) !== "—";
+const fmtLpbf = (r) => (r.psd_pbf_suitable === true ? "● LPBF" : r.psd_pbf_suitable === false ? "○ coarse"
+  : hasPsd(r) ? "? not assessed" : "? no PSD");
 const lpbfSort = (r) => (r.psd_pbf_suitable === true ? 2 : r.psd_pbf_suitable === false ? 0 : 1);
 const fmtProc = (r) => (truthy(r.process_targets) ? r.process_targets.map((t) => strValue(t)).join(", ") : "—");
 const fmtAtom = (r) => (truthy(r.atomization) ? rstr(r, "atomization") : "—");
@@ -225,7 +227,7 @@ const GATE_DESC = [["A", "marketed for AM/PBF"], ["B", "PSD suits LPBF"], ["C", 
 export function detailRows(r) {
   const fit = r.psd_pbf_suitable === true ? span("color:#1a6a3a;font-weight:bold", "● LPBF-suitable cut")
     : r.psd_pbf_suitable === false ? span("color:#b03030;font-weight:bold", "○ coarse — EBM / DED / binder-jet, not LPBF")
-      : span("color:#888", "? PSD not published");
+      : span("color:#888", hasPsd(r) ? "? LPBF fit not assessed" : "? PSD not published");
   const oemPw = truthy(r.oem_machines_tested) ? r.oem_machines_tested.map((x) => strValue(x)) : [];
   const oemSup = truthy(r._supplier_oem) ? r._supplier_oem.map((x) => strValue(x)) : [];
   const oem = oemPw.length
@@ -339,8 +341,8 @@ export function openPowdersWindow(cat, { isMobile }) {
     upd();
     if (!isMobile()) table.selectFirst();
 
-    const st = isDict(doc._stats) ? doc._stats : {};
-    const stat = (k) => (Object.hasOwn(st, k) ? pyStr(st, k) : "?");
+    const tally = (pred) => rows.filter(pred).length;
+    const nFit = tally((r) => r.psd_pbf_suitable === true), nCoarse = tally((r) => r.psd_pbf_suitable === false);
     const bar = h("div", { class: "cat-bar" },
       h("span", { class: "cat-title" }, "⚗ Third-party Powder Suppliers"),
       h("label", { class: "field" }, h("span", { class: "lbl" }, "Alloy:"), alloyCombo),
@@ -353,8 +355,9 @@ export function openPowdersWindow(cat, { isMobile }) {
       h("span", { class: "stretch" }), count);
     const foot = h("div", { class: "cat-foot" }, "Gates — ", h("b", {}, "A"), " vendor markets it for AM/PBF · ",
       h("b", {}, "B"), " PSD suits LPBF · ", h("b", {}, "C"), " validated on a named OEM machine (strongest). "
-      + `Gates are independent. ${stat("lpbf_suitable")} LPBF-suitable of ${stat("powders")} records `
-      + `(${stat("coarse")} coarse, ${stat("psd_unknown")} PSD not published). `,
+      + `Gates are independent. ${nFit} LPBF-suitable of ${rows.length} records `
+      + `(${nCoarse} coarse, ${rows.length - nFit - nCoarse} fit not assessed; `
+      + `${tally((r) => !hasPsd(r))} have no published PSD). `,
       h("span", { class: "dim" }, pyStr(doc, "_updated", "")));
     return [bar, catSplit(table.el, h("div", { class: "cat-detail" }, detailTxt), "powders"), foot];
   }, { className: "catalog powders" });
