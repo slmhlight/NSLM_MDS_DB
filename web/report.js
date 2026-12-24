@@ -2,7 +2,7 @@
 // self-contained HTML report, character for character, built from the
 // checked vendor rows. The only addition is a CSP meta tag, because a
 // report opened from a blob: URL runs with this page's origin.
-import { esc, isHttpUrl } from "./util.js";
+import { esc, isHttpUrl, minMark } from "./util.js";
 import { pyFixed, pyFloat, pyOr, pySlice, pyStr, strValue, truthy } from "./py.js";
 
 // _num: v as a float if numeric and non-zero, else null.
@@ -56,7 +56,7 @@ function svgBarChart(title, unit, points, width = 760, height = 320) {
       + 'stroke="#e0e0e0" stroke-dasharray="4 4"/>',
     `<text x="6" y="${pf(padT + plotH / 2 + 4)}" fill="#666" font-size="10">${Math.trunc(maxV / 2)}</text>`,
   ];
-  points.forEach(([lbl, val], i) => {
+  points.forEach(([lbl, val, mark = ""], i) => {
     const x = padL + i * (barW + gap) + gap / 2;
     const barH = (val / maxV) * plotH;
     const y1 = height - padB - barH;
@@ -64,7 +64,7 @@ function svgBarChart(title, unit, points, width = 760, height = 320) {
     out.push(`<rect x="${f1(x)}" y="${f1(y1)}" width="${f1(barW)}" height="${f1(barH)}" `
       + `fill="${col}" stroke="#333" stroke-width="0.5"/>`);
     out.push(`<text x="${f1(x + barW / 2)}" y="${f1(y1 - 6)}" text-anchor="middle" fill="#111" `
-      + `font-size="11" font-weight="bold">${f1(val)}</text>`);
+      + `font-size="11" font-weight="bold">${mark}${f1(val)}</text>`);
     lbl.split(" | ").forEach((part, li) => {
       const ty = height - padB + 14 + li * 12;
       out.push(`<text x="${f1(x + barW / 2)}" y="${f1(ty)}" text-anchor="middle" fill="#222" `
@@ -143,10 +143,11 @@ function vendorDetailRows(selected) {
     const tdsHtml = truthy(tds) && isHttpUrl(tds)
       ? `<a href="${esc(tds)}" target="_blank" rel="noopener noreferrer">TDS</a>`
       : '<span class="muted">-</span>';
+    const cell = (f, digits = 0) => minMark(vd, f) + fmt(vd[f], digits);
     const xy = vd.elongation_xy_pct ?? null, z = vd.elongation_z_pct ?? null;
     const elong = xy !== null && z !== null && xy !== z
-      ? `${fmt(xy, 1)} / ${fmt(z, 1)}`
-      : fmt(xy !== null ? xy : z, 1);
+      ? `${cell("elongation_xy_pct", 1)} / ${cell("elongation_z_pct", 1)}`
+      : cell(xy !== null ? "elongation_xy_pct" : "elongation_z_pct", 1);
     const lo = vd.surface_ra_lo ?? null, hi = vd.surface_ra_hi ?? null;
     const ra = lo !== null && hi !== null && lo !== hi
       ? rangeText(vd, "surface_ra_lo", "surface_ra_hi")
@@ -156,12 +157,12 @@ function vendorDetailRows(selected) {
       + `<td>${esc(pyOr(vd, "machine", "-"))}</td>`
       + `<td>${esc(pyOr(vd, "post_treatment", "-"))}</td>`
       + `<td>${fmt(vd.layer_thickness_um, 0)}</td>`
-      + `<td>${fmt(vd.yield_MPa, 0)}</td>`
-      + `<td>${fmt(vd.yield_z_MPa, 0)}</td>`
-      + `<td>${fmt(vd.uts_xy_MPa, 0)}</td>`
-      + `<td>${fmt(vd.uts_z_MPa, 0)}</td>`
+      + `<td>${cell("yield_MPa")}</td>`
+      + `<td>${cell("yield_z_MPa")}</td>`
+      + `<td>${cell("uts_xy_MPa")}</td>`
+      + `<td>${cell("uts_z_MPa")}</td>`
       + `<td>${elong}</td>`
-      + `<td>${fmt(vd.hardness_HV, 0)}</td>`
+      + `<td>${cell("hardness_HV")}</td>`
       + `<td>${ra}</td>`
       + `<td>${tdsHtml}</td>`
       + "</tr>";
@@ -210,7 +211,7 @@ export function buildReportHtml(materialName, props, selected, now = new Date())
     const points = [];
     for (const [, vd] of selected) {
       const n = num(vd[field]);
-      if (n !== null) points.push([vendorShortLabel(vd), n]);
+      if (n !== null) points.push([vendorShortLabel(vd), n, minMark(vd, field)]);
     }
     return svgBarChart(header, unit, points);
   });

@@ -45,6 +45,17 @@ export function isHttpUrl(u) {
   return typeof u === "string" && /^https?:\/\//i.test(u.trim());
 }
 
+// A vendor cell the sheet prints as a minimum ("≥620 MPa") keeps the value
+// and _value_ranges[key] = [value, null]; such a cell is shown as "≥value".
+const MIN_RANGE_KEY = { yield_MPa: "yield_MPa_xy", yield_z_MPa: "yield_MPa_z",
+                        uts_xy_MPa: "tensile_MPa_xy", uts_z_MPa: "tensile_MPa_z",
+                        elongation_xy_pct: "elongation_pct_xy", elongation_z_pct: "elongation_pct_z",
+                        hardness_HV: "hardness_HV" };
+export function minMark(vd, field) {
+  const r = vd?._value_ranges?.[MIN_RANGE_KEY[field]];
+  return Array.isArray(r) && r.length === 2 && r[0] !== null && r[1] === null && r[0] === vd[field] ? "≥" : "";
+}
+
 // h("div", {class: "x", onclick: fn}, child, "text", [nested, [lists]], ...)
 export function h(tag, attrs, ...children) {
   const el = tag.startsWith("svg:")

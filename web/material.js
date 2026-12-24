@@ -1,7 +1,7 @@
 // The material window (mds_dialog.open_mds_qt), as a page. Kept in the
 // desktop's order and naming so the two can be read side by side.
 import { T, trDb, plain, padEnd, padStart, h, openExternal, isHttpUrl, toast,
-         messageBox, storageGet, storageSet, hideTip } from "./util.js";
+         messageBox, storageGet, storageSet, hideTip, minMark } from "./util.js";
 import { fmtCell, fmtNum, pyFloat, pyOr, pySlice, pyStr, safeNum, strValue, truthy } from "./py.js";
 import { drawChart } from "./chart.js";
 import { buildReportHtml, reportFilename } from "./report.js";
@@ -246,11 +246,12 @@ export function mountMaterialView(host, ctx) {
     for (const [key, vd] of Object.entries(vendors)) {
       if (!isDict(vd)) continue;
       const tds = truthy(vd.tds_link) ? vd.tds_link : null;
+      const cell = (f) => minMark(vd, f) + fmtCell(vd[f]);
       const fmtElong = () => {
         const xy = vd.elongation_xy_pct ?? null, z = vd.elongation_z_pct ?? null;
         if (xy === null && z === null) return fmtCell(vd.elongation_pct);
-        if (xy !== null && z !== null && xy !== z) return `${fmtCell(xy)} / ${fmtCell(z)}`;
-        return fmtCell(xy !== null ? xy : z);
+        if (xy !== null && z !== null && xy !== z) return `${cell("elongation_xy_pct")} / ${cell("elongation_z_pct")}`;
+        return xy !== null ? cell("elongation_xy_pct") : cell("elongation_z_pct");
       };
       const fmtRa = () => {
         const lo = vd.surface_ra_lo ?? null, hi = vd.surface_ra_hi ?? null;
@@ -264,12 +265,12 @@ export function mountMaterialView(host, ctx) {
         pyOr(vd, "machine", "-"),
         pyOr(vd, "post_treatment", "-"),
         fmtCell(vd.layer_thickness_um),
-        fmtCell(vd.yield_MPa),
-        fmtCell(vd.yield_z_MPa),
-        fmtCell(vd.uts_xy_MPa),
-        fmtCell(vd.uts_z_MPa),
+        cell("yield_MPa"),
+        cell("yield_z_MPa"),
+        cell("uts_xy_MPa"),
+        cell("uts_z_MPa"),
         fmtElong(),
-        fmtCell(vd.hardness_HV),
+        cell("hardness_HV"),
         fmtRa(),
         tds ? "📄" : "-",
       ];
@@ -573,9 +574,9 @@ export function mountMaterialView(host, ctx) {
   };
 }
 
-// _VendorBarChart.collect_data: [label, value, lo, hi] for the checked
+// _VendorBarChart.collect_data: [label, value, lo, hi, mark] for the checked
 // entries (in tree order) that have the metric; lo/hi is the published
-// range when the vendor gives one, else null.
+// range when the vendor gives one, else null; mark is "≥" for a printed minimum.
 export function chartData(entries, metric) {
   const data = [];
   for (const vd of entries) {
@@ -599,7 +600,7 @@ export function chartData(entries, metric) {
         break;
       }
     }
-    if (!bad) data.push([parts.join("\n"), safeNum(v, 0), lo, hi]);
+    if (!bad) data.push([parts.join("\n"), safeNum(v, 0), lo, hi, minMark(vd, METRIC_FIELD[metric])]);
   }
   return data;
 }

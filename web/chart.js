@@ -97,7 +97,8 @@ function textBox(parent, defs, id, x, y, w, h, lines, { font, size, weight = "no
   parent.append(t);
 }
 
-// rows: [label, value, lo, hi] in tree order (lo/hi null without a range).
+// rows: [label, value, lo, hi, mark] in tree order (lo/hi null without a range;
+// mark "≥" for a printed minimum, else "").
 export function drawChart(svg, rows, metric, W, H) {
   svg.replaceChildren();
   const id = (svg.dataset.chart ??= String(++chartCount));   // ids are page-global
@@ -176,7 +177,7 @@ export function drawChart(svg, rows, metric, W, H) {
   const slot = availW / n;
   const barW = Math.max(6.0, Math.min(64.0, slot * 0.66));
   const valueFont = `bold ${px(9)}px ${FAMILY}`;
-  rows.forEach(([lbl, val, lo, hi], i) => {
+  rows.forEach(([lbl, val, lo, hi, mark = ""], i) => {
     const cx = padL + slot * (i + 0.5);
     const x = cx - barW / 2;
     const barH = Math.max(0.0, (val / maxV) * plotH);
@@ -212,7 +213,7 @@ export function drawChart(svg, rows, metric, W, H) {
     }
 
     // ---- value label with a light pill behind it ----
-    const txt = val >= 10 ? pyFixed(val, 0) : pyFixed(val, 1);
+    const txt = mark + (val >= 10 ? pyFixed(val, 0) : pyFixed(val, 1));
     const tw = Math.round(textWidth(txt, valueFont)) + 10;
     const th = Math.round(px(9) * 1.33) + 2;
     const tx = Math.trunc(cx - tw / 2);
