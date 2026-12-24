@@ -52,21 +52,38 @@ export function asNumber(v) {
 
 const G = (n) => pyFormatG(n), F2 = (n) => pyFixed(n, 2), F0 = (n) => pyFixed(n, 0);
 
+// [min, null] / [null, max]: a one-sided spec limit
+function oneSided(v) {
+  if (!isList(v) || v.length !== 2) return null;
+  const [lo, hi] = v.map(asNumber);
+  if (lo !== null && hi === null) return ["≥", lo];
+  if (lo === null && hi !== null) return ["≤", hi];
+  return null;
+}
+
+const STR_OPS = { "<=": "≤", ">=": "≥", "≤": "≤", "≥": "≥", "<": "<", ">": ">" };
+
 // _fmt_range: a value that may legitimately be a range
 export function fmtRange(v, spec = G, unit = "") {
   if (isList(v)) {
+    const one = oneSided(v);
+    if (one) return one[0] + spec(one[1]) + unit;
     const nums = v.map(asNumber).filter((n) => n !== null);
     if (!nums.length) return null;
     if (nums.length >= 2 && nums[0] !== nums[1]) return `${spec(nums[0])}–${spec(nums[1])}${unit}`;
     return spec(nums[0]) + unit;
   }
   const n = asNumber(v);
-  return n !== null ? spec(n) + unit : null;
+  if (n === null) return null;
+  const op = typeof v === "string" ? /^\s*(<=|>=|≤|≥|<|>)/.exec(v) : null;
+  return (op ? STR_OPS[op[1]] : "") + spec(n) + unit;
 }
 
 function fmtPsd(r) {
   const v = r.psd_um;
   if (!truthy(v) || !isList(v)) return "—";
+  const one = oneSided(v);
+  if (one) return one[0] + G(one[1]);
   const nums = v.map(asNumber).filter((n) => n !== null);
   if (!nums.length) return "—";
   if (nums.length === 2) return `${G(nums[0])}–${G(nums[1])}`;
