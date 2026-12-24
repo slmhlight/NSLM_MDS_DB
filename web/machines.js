@@ -65,7 +65,7 @@ function fmtLasers(m) {
     pwStr = uniq.length === 1 ? `${g(uniq[0])} W` : `${uniq.map(g).join("/")} W`;
   }
   if (truthy(n) && pwStr) return `${pyStr(m, "laser_count")} × ${pwStr}`;
-  if (truthy(n)) return `${pyStr(m, "laser_count")} ×`;
+  if (truthy(n)) return `${pyStr(m, "laser_count")} ${n === 1 ? "laser" : "lasers"}`;
   return pwStr || "-";
 }
 
@@ -93,7 +93,7 @@ function laserPowerSort(m) {
 
 function laserArrayDisp(m) {
   const n = m.laser_count, pw = m.laser_power_W;
-  if (!truthy(pw) || !isList(pw)) return truthy(n) ? `${pyStr(m, "laser_count")} ×` : "-";
+  if (!truthy(pw) || !isList(pw)) return truthy(n) ? `${pyStr(m, "laser_count")} ${n === 1 ? "laser" : "lasers"}` : "-";
   const uniq = uniqSorted(pw);
   const p = uniq.length === 1 ? `${g(uniq[0])} W` : `${uniq.map(g).join(" / ")} W`;
   return truthy(n) ? `${pyStr(m, "laser_count")} × ${p}` : p;

@@ -2,6 +2,14 @@
  "format": 1,
  "payloads": [
   {
+   "file": "machines_2026-12-24.enc",
+   "kind": "machines",
+   "date": "2026-12-24",
+   "key_id": "2026-12-22",
+   "size": 16620368,
+   "v": "6426402eeeae"
+  },
+  {
    "file": "machines_2026-12-22.enc",
    "kind": "machines",
    "date": "2026-12-22",
@@ -64,6 +72,14 @@
    "key_id": "2026-08-13",
    "size": 10141241,
    "v": "ad7ece303fce"
+  },
+  {
+   "file": "material_db_2026-12-24.enc",
+   "kind": "material_db",
+   "date": "2026-12-24",
+   "key_id": "2026-12-22",
+   "size": 902311,
+   "v": "ec3e8df07b06"
   },
   {
    "file": "material_db_2026-12-22.enc",
@@ -236,7 +252,7 @@
   {
    "file": "ui/tr_2026-12-22.enc",
    "kind": "tr",
-   "date": "2026-12-22",
+   "date": "2026-12-24",
    "key_id": "2026-12-22",
    "size": 4934,
    "v": "ce966d1ecd35"
