@@ -164,7 +164,8 @@ export function accepts(r, f) {
   if (f.gateCOnly && !gatesOf(r).has("C")) return false;
   if (f.text) {
     const join = (v) => (truthy(v) ? v.map((x) => strValue(x)).join(" ") : "");
-    const hay = [rstr(r, "_supplier", ""), rstr(r, "alloy", ""), rstr(r, "designation", ""), rstr(r, "notes", ""),
+    const hay = [rstr(r, "_supplier", ""), rstr(r, "alloy", ""), rstr(r, "alloy_vendor", ""), rstr(r, "designation", ""),
+      rstr(r, "notes", ""),
       join(r.process_targets), join(r.oem_machines_tested)].join(" ").toLowerCase();
     if (!hay.includes(f.text)) return false;
   }
