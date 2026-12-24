@@ -98,7 +98,9 @@ function fmtNum(key, spec = G) {
 
 function numSort(key) {
   return (r) => {
-    const n = asNumber(r[key]);
+    const v = r[key];
+    // a maximum-only spec [null, x] sorts by x, not as a missing value
+    const n = isList(v) ? (v.map(asNumber).find((x) => x !== null) ?? null) : asNumber(v);
     return n !== null ? n : -1;
   };
 }
