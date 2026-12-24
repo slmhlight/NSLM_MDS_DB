@@ -223,7 +223,7 @@ export function detailRows(r) {
     ["Fit", fit],
     ["Process targets", truthy(r.process_targets) ? r.process_targets.map((t) => strValue(t)).join(", ") : ""],
     ["Atomization", val("atomization")],
-    ["Sphericity", fmtRange(r.sphericity, G)],
+    ["Sphericity", typeof r.sphericity === "string" ? r.sphericity : fmtRange(r.sphericity, G)],
     ["Apparent density", fmtRange(r.apparent_density_g_cm3, G, " g/cm³")],
     ["Tap density", fmtRange(r.tap_density_g_cm3, G, " g/cm³")],
     ["Flow (Hall)", fmtRange(r.flow_s_50g, G, " s/50 g")],
