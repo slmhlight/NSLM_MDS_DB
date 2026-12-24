@@ -93,7 +93,8 @@ function fmtPsd(r) {
 function psdSort(r) {
   const v = r.psd_um;
   if (isList(v) && v.length) {
-    const n = asNumber(v[0]);
+    // a top-cut-only PSD [null, x] sorts by x, not as unpublished
+    const n = v.map(asNumber).find((x) => x !== null) ?? null;
     if (n !== null) return n;
   }
   return 1e9;          // unknown PSD sorts last ascending
@@ -272,7 +273,7 @@ export function detailNode(r) {
     h("table", { class: "dt-specs" }, h("tbody", {}, rows)),
     notes,
     h("div", { class: "dt-disclaimer" }, "O/N figures derived from a wt% specification are maxima, not typical "
-      + "assays. Some vendors publish densities as minima. Verify against the vendor's current datasheet."));
+      + "assays (except Carpenter Additive, whose unmarked single figures are nominal). Some vendors publish densities as minima. Verify against the vendor's current datasheet."));
 }
 
 export function openPowdersWindow(cat, { isMobile }) {
