@@ -225,8 +225,10 @@ function chemText(ch) {
 const GATE_DESC = [["A", "marketed for AM/PBF"], ["B", "PSD suits LPBF"], ["C", "validated on named OEM machine"]];
 
 export function detailRows(r) {
-  const fit = r.psd_pbf_suitable === true ? span("color:#1a6a3a;font-weight:bold", "● LPBF-suitable cut")
-    : r.psd_pbf_suitable === false ? span("color:#b03030;font-weight:bold", "○ coarse — EBM / DED / binder-jet, not LPBF")
+  const noCut = hasPsd(r) ? "" : truthy(r.psd_note) ? " — PSD cut not published (see PSD note)" : " — PSD cut not published";
+  const fit = r.psd_pbf_suitable === true
+    ? span("color:#1a6a3a;font-weight:bold", hasPsd(r) ? "● LPBF-suitable cut" : `● LPBF grade per supplier${noCut}`)
+    : r.psd_pbf_suitable === false ? span("color:#b03030;font-weight:bold", `○ coarse — EBM / DED / binder-jet, not LPBF${noCut}`)
       : span("color:#888", hasPsd(r) ? "? LPBF fit not assessed" : "? PSD not published");
   const oemPw = truthy(r.oem_machines_tested) ? r.oem_machines_tested.map((x) => strValue(x)) : [];
   const oemSup = truthy(r._supplier_oem) ? r._supplier_oem.map((x) => strValue(x)) : [];
