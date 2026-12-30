@@ -75,8 +75,9 @@ _test_reports/
 data/machines.json
 data/machines.json.*
 data/machine_images/
-# Derived image set that goes inside the .enc — the pictures themselves must
-# never land here, they would say plainly what this repo is.
+# Derived image set that is published encrypted, one file a picture — the
+# pictures themselves must never land here, they would say plainly what this
+# repo is.
 data/machine_images_opt/
 
 # Third-party powder supplier reference — same treatment as machines.json:
@@ -147,6 +148,6 @@ worklogs/
 # Launch-test helper (lives in the source repo; not a distribution artefact)
 _launch_test.ps1
 
-# Archives whose key_id has no key any more. Kept locally as a record of
-# what was retired; they cannot be opened and are not republished.
+# Archives past the newest five of their kind, or whose key_id has no key
+# any more. Kept locally as a record of what was retired; not republished.
 data/archive_retired/

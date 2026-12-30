@@ -49,6 +49,15 @@ export async function decryptPayload(u8, passphrase) {
   return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce }, key, body));
 }
 
+// A machine picture (data/archive/img/): a 12-byte nonce, then AES-256-GCM
+// under a key of its own, which the machines payload carries in base64.
+export async function decryptWithKey(u8, keyBase64) {
+  const raw = Uint8Array.from(atob(keyBase64), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  return new Uint8Array(await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: u8.subarray(0, 12) }, key, u8.subarray(12)));
+}
+
 // db_crypto.encrypt_bytes: a fresh salt and nonce, the same header.
 export async function encryptPayload(u8, keyId, passphrase) {
   const kid = new TextEncoder().encode(keyId);

@@ -44,6 +44,7 @@ button, input, select { font: inherit; color: inherit; }
 .combo.cat { min-width: 140px; }
 .combo.mat { min-width: 280px; max-width: 420px; }
 .catlbl { color: #666; font-style: italic; margin-left: 4px; }
+.release { color: #888; font-size: 11px; white-space: nowrap; }
 .tools { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .tool { font-weight: 600; padding: 5px 14px; background: #3a6cb0; border: 1px solid #1f4e8a;
         border-radius: 4px; color: #ffffff; cursor: pointer; white-space: nowrap; }

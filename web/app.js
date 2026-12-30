@@ -8,7 +8,7 @@ import { parsePyJson } from "./py.js";
 import { h, modal, messageBox, progressDialog, installTooltips, setDbTranslations, storageGet, storageSet } from "./util.js";
 import { mountMaterialView } from "./material.js";
 import { RefStore } from "./refs.js";
-import { createCatalogs } from "./catalog.js";
+import { createCatalogs, checkFormat, NewerData } from "./catalog.js";
 import { openMachinesWindow } from "./machines.js";
 import { openPowdersWindow } from "./powders.js";
 import { openSubmitDialog } from "./submit.js";
@@ -83,8 +83,11 @@ async function openNewest() {
         loadTranslations(p.key_id, pw),
         refs.load(manifest, keystore),
       ]);
-      return { payload: p, db: parsePyJson(new TextDecoder().decode(plain)) };
+      const db = parsePyJson(new TextDecoder().decode(plain));
+      checkFormat("material_db", db, p.file);
+      return { payload: p, db };
     } catch (e) {
+      if (e instanceof NewerData) throw e;       // an older release is not the answer
       console.warn(`${p.file} did not open with the saved key ${p.key_id}:`, e);
     }
   }
@@ -142,6 +145,12 @@ function failure(text) {
   root.replaceChildren(h("div", { class: "splash" }, h("div", { class: "splash-title" }, "MDS Viewer"),
     h("div", { class: "splash-text error" }, text),
     h("button", { class: "btn", type: "button", onclick: () => location.reload() }, "Retry")));
+}
+
+// openNewest found a release packed for a newer page than this one.
+function newerData(e) {
+  if (!(e instanceof NewerData)) throw e;
+  failure(e.message);
 }
 
 // The key dialog was closed without a key: wait here until asked again.
@@ -264,7 +273,13 @@ async function addKey() {
   const added = await keyDialog({ add: true });
   if (!added) return;
   catalogs.reset();                         // a newer catalog may open now
-  const next = await openNewest();          // also reloads the translations and the PDF index
+  let next;
+  try {
+    next = await openNewest();              // also reloads the translations and the PDF index
+  } catch (e) {
+    newerData(e);
+    return;
+  }
   if (next && next.payload.file !== loaded.payload.file) {
     const keep = view.currentMaterial();
     show(next);
@@ -310,6 +325,7 @@ function show(result) {
   root.replaceChildren();
   view = mountMaterialView(root, {
     db: result.db,
+    release: result.payload,
     refs,
     keystore: () => keystore,
     onAddKey: addKey,
@@ -337,21 +353,25 @@ async function boot() {
     failure("No release has been published yet.");
     return;
   }
-  let result = await openNewest();
-  let message = Object.keys(keystore).length && !result
-    ? "The key saved in this browser does not open any release here." : "";
-  while (!result) {
-    status("Locked");
-    if ((await keyDialog({ message })) === undefined) {
-      await locked();
-      message = "";
-      continue;
+  try {
+    let result = await openNewest();
+    let message = Object.keys(keystore).length && !result
+      ? "The key saved in this browser does not open any release here." : "";
+    while (!result) {
+      status("Locked");
+      if ((await keyDialog({ message })) === undefined) {
+        await locked();
+        message = "";
+        continue;
+      }
+      result = await openNewest();
+      message = "That key did not open a release.";
     }
-    result = await openNewest();
-    message = "That key did not open a release.";
+    show(result);
+    updateBanner();
+  } catch (e) {
+    newerData(e);
   }
-  show(result);
-  updateBanner();
 }
 
 boot();

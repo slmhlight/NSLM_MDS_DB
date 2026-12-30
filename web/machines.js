@@ -345,17 +345,29 @@ export function detailNode(m) {
 }
 
 // ---- windows ----
+// A picture is a file of its own, and the table builds every row at once:
+// each one is fetched when its box first comes into view.
+const toLoad = new WeakMap();
+const seen = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    seen.unobserve(e.target);
+    toLoad.get(e.target)();
+  }
+}, { rootMargin: "200px" });
+
 function machineImage(images, m, { thumb = false } = {}) {
   const box = h("div", { class: thumb ? "thumb" : "pic" });
-  images.url(m.image_path).then((url) => {
+  toLoad.set(box, () => images.url(m.image_path).then((url) => {
     if (!url) {
       if (!thumb) box.textContent = "(no image available)";
       return;
     }
-    const img = h("img", { src: url, alt: "", loading: "lazy", decoding: "async" });
+    const img = h("img", { src: url, alt: "", decoding: "async" });
     img.addEventListener("error", () => { box.textContent = thumb ? "" : "(no image available)"; });
     box.replaceChildren(img);
-  });
+  }));
+  seen.observe(box);
   return box;
 }
 

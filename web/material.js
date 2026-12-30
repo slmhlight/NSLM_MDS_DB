@@ -97,6 +97,11 @@ export function mountMaterialView(host, ctx) {
     [ALL, ...catOrder].map((c) => h("option", { value: c }, c)));
   const matSel = h("select", { class: "combo mat", "aria-label": "Material" });
   const catLbl = h("span", { class: "catlbl" });
+  // Which data is on screen: the release, its key and the DB's own version.
+  const release = h("span", { class: "release",
+                              tip: `Data release ${ctx.release.date}, opened with the key ${ctx.release.key_id}`
+                                + (typeof db._version === "string" ? `\n${db._version}` : "") },
+    `Release ${ctx.release.date}`);
 
   const toolBtn = (label, tip, onclick) => h("button", { class: "tool", type: "button", tip, onclick }, label);
   const tools = h("div", { class: "tools" },
@@ -116,7 +121,7 @@ export function mountMaterialView(host, ctx) {
     h("div", { class: "pick" },
       h("label", { class: "field" }, h("span", { class: "lbl" }, plain(T("MD_CAT_FILTER"))), catSel),
       h("label", { class: "field" }, h("span", { class: "lbl" }, plain(T("MD_MAT"))), matSel),
-      catLbl),
+      catLbl, release),
     tools);
   const banner = h("div", { class: "banner", hidden: true });
   const bodyHost = h("main", { class: "body" });

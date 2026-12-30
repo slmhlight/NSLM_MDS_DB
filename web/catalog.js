@@ -1,13 +1,26 @@
 // catalog_store: the machine and powder catalogs. Each is the newest
 // <kind>_<date>.enc this browser holds a key for -- a ZIP of <kind>.json
-// plus, for machines, the product images. A catalog is fetched the first
-// time its window opens (the machine payload is ~10 MB) and kept for the
-// session; the images are unpacked one by one as rows come into view.
-import { decryptPayload } from "./crypto.js";
+// and, for machines, images.json. A catalog is fetched the first time its
+// window opens and kept for the session. The product pictures are files of
+// their own (data/archive/img/<id>.bin), each under a key of its own that
+// images.json carries, and one is fetched when it is first shown.
+import { decryptPayload, decryptWithKey } from "./crypto.js";
 import { parsePyJson } from "./py.js";
 import { readZip, extract } from "./zip.js";
 
 const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
+
+// The highest layout number ("_format", absent = 1) this page reads for
+// each kind of document; _pack_data_enc.py's DATA_FORMAT stamps it.
+const DATA_FORMAT = { material_db: 1, machines: 2, powders: 1 };
+
+// A document packed for a newer page than this one.
+export class NewerData extends Error {}
+
+export function checkFormat(kind, doc, file) {
+  if (!((doc?._format ?? 1) <= DATA_FORMAT[kind]))
+    throw new NewerData(`This page is older than the data it found (${file}). Reload the page to update the viewer.`);
+}
 
 // fetchBytes(path, v, onProgress) as in app.js; manifest() and keystore()
 // return the current ones.
@@ -34,11 +47,14 @@ export function createCatalogs({ fetchBytes, manifest, keystore }) {
       }
       try {
         const zip = readZip(plain);
-        const member = zip.get(`${kind}.json`);
-        if (!member) throw new Error(`no ${kind}.json inside`);
-        const doc = parsePyJson(new TextDecoder().decode(await extract(plain, member)));
-        return { doc, info: `${p.file} (key_id=${p.key_id})`, images: imageStore(plain, zip) };
+        const read = async (name) => new TextDecoder().decode(await extract(plain, zip.get(name)));
+        if (!zip.has(`${kind}.json`)) throw new Error(`no ${kind}.json inside`);
+        const doc = parsePyJson(await read(`${kind}.json`));
+        checkFormat(kind, doc, p.file);
+        const index = zip.has("images.json") ? JSON.parse(await read("images.json")) : {};
+        return { doc, info: `${p.file} (key_id=${p.key_id})`, images: imageStore(index, fetchBytes) };
       } catch (e) {
+        if (e instanceof NewerData) throw e;       // an older payload is not the answer
         console.warn(`catalog: ${p.file} is not a valid payload:`, e);
       }
     }
@@ -64,7 +80,8 @@ export function createCatalogs({ fetchBytes, manifest, keystore }) {
   };
 }
 
-function imageStore(plain, zip) {
+// index: images.json, {image_path: {id, key}}.
+function imageStore(index, fetchBytes) {
   const urls = new Map();
   return {
     // catalog_store.image_bytes: "machine_images/x.jpg" and the older
@@ -72,16 +89,23 @@ function imageStore(plain, zip) {
     url(relPath) {
       if (!relPath || typeof relPath !== "string") return Promise.resolve(null);
       const rel = relPath.replace(/\\/g, "/").replace(/^[./]+/, "");
-      const name = [rel, rel.startsWith("data/") ? rel.slice(5) : `data/${rel}`].find((n) => zip.has(n));
+      const name = [rel, rel.startsWith("data/") ? rel.slice(5) : `data/${rel}`].find((n) => Object.hasOwn(index, n));
       if (!name) return Promise.resolve(null);
       if (!urls.has(name)) {
         const type = MIME[name.split(".").pop().toLowerCase()] || "application/octet-stream";
-        urls.set(name, extract(plain, zip.get(name)).then((b) => URL.createObjectURL(new Blob([b], { type }))));
+        urls.set(name, fetchBytes(`data/archive/img/${index[name].id}.bin`)
+          .then((b) => decryptWithKey(b, index[name].key))
+          .then((b) => URL.createObjectURL(new Blob([b], { type })))
+          .catch((e) => {
+            console.warn(`catalog: picture ${name} did not open:`, e);
+            urls.delete(name);                     // the next view tries again
+            return null;
+          }));
       }
       return urls.get(name);
     },
     revoke() {
-      for (const p of urls.values()) p.then((u) => URL.revokeObjectURL(u), () => {});
+      for (const p of urls.values()) p.then((u) => { if (u) URL.revokeObjectURL(u); });
       urls.clear();
     },
   };
