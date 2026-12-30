@@ -182,6 +182,7 @@ export function sortValue(r, col) {
 export function accepts(r, f) {
   if (f.supplier && r._supplier_slug !== f.supplier) return false;
   if (f.alloy && r.alloy !== f.alloy) return false;
+  if (f.alloyText && !rstr(r, "alloy", "").toLowerCase().includes(f.alloyText)) return false;
   if (f.lpbfOnly && r.psd_pbf_suitable !== true) return false;
   if (f.gateCOnly && !gatesOf(r).has("C")) return false;
   if (f.text) {
@@ -215,12 +216,28 @@ export function supplierItems(doc) {
 const span = (style, ...kids) => h("span", { style }, ...kids);
 const link = (url) => h("a", { href: String(url), target: "_blank", rel: "noopener noreferrer" }, String(url));
 
-function chemText(ch) {
-  if (!isDict(ch) || !Object.keys(ch).length) return null;
-  return Object.entries(ch).map(([el, v]) => (isDict(v)
-    ? `${el} (${Object.keys(v).map((k) => `${k} ${pyStr(v, k)}`).join(", ")})`
-    : `${el} ${pyStr(ch, el)}`)).join(" · ");
+// One element's specification: {min, max} as a range, {max} as "≤", {min} as
+// "≥"; any other shape as the supplier's own words.
+function chemValue(ch, el) {
+  const v = ch[el];
+  if (!isDict(v)) return pyStr(ch, el);
+  const keys = Object.keys(v);
+  if (keys.length && keys.every((k) => k === "min" || k === "max")) {
+    if (keys.length === 2) return `${pyStr(v, "min")}–${pyStr(v, "max")}`;
+    return keys[0] === "max" ? `≤${pyStr(v, "max")}` : `≥${pyStr(v, "min")}`;
+  }
+  return keys.map((k) => `${k} ${pyStr(v, k)}`).join(", ");
 }
+
+function chemTable(ch) {
+  if (!isDict(ch) || !Object.keys(ch).length) return null;
+  return h("div", { class: "chem" }, Object.keys(ch).map((el) => [h("b", {}, el), h("span", {}, chemValue(ch, el))]));
+}
+
+// "NEW 2026-12-25. …": the date a record was added leads its notes.
+const ADDED = /^NEW (\d{4}-\d{2}(?:-\d{2})?)\.?\s*/;
+const addedOn = (r) => (typeof r.notes === "string" ? ADDED.exec(r.notes)?.[1] ?? null : null);
+const notesText = (r) => rstr(r, "notes").replace(ADDED, "");
 
 const GATE_DESC = [["A", "marketed for AM/PBF"], ["B", "PSD suits LPBF"], ["C", "validated on named OEM machine"]];
 
@@ -255,10 +272,11 @@ export function detailRows(r) {
     ["Flow (Hall)", fmtRange(r.flow_s_50g, G, " s/50 g")],
     ["Oxygen", fmtRange(r.oxygen_ppm, G, " ppm")],
     ["Nitrogen", fmtRange(r.nitrogen_ppm, G, " ppm")],
-    ["Chemistry", chemText(r.chemistry)],
+    ["Chemistry", chemTable(r.chemistry)],
     ["OEM machines", oem],
     ["Datasheet", truthy(r.datasheet_url) ? link(r.datasheet_url) : null],
     ["Homepage", truthy(r._homepage) ? link(r._homepage) : null],
+    ["Added", addedOn(r)],
   ].filter(([, v]) => !(v === null || v === "" || v === "—"));
 }
 
@@ -268,10 +286,12 @@ export function detailNode(r) {
     : [h("span", { class: "gate" }, gate), " ", span("color:#aaa;font-size:11px", desc)]]);
   const rows = detailRows(r).map(([label, v]) => h("tr", {}, h("td", { class: "dt-label" }, label),
                                                    h("td", { class: "dt-value" }, v)));
-  const notes = [["PSD note", "psd_note"], ["Notes", "notes"], ["Atomization note", "atomization_note"],
+  const notes = [["PSD note", "psd_note"], ["Source notes", "notes"], ["Atomization note", "atomization_note"],
     ["Supplier note", "_supplier_notes"]]
     .filter(([, k]) => truthy(r[k]))
-    .map(([label, k]) => h("div", { class: "dt-note" }, h("b", {}, `${label}:`), ` ${rstr(r, k)}`));
+    .map(([label, k]) => [label, k === "notes" ? notesText(r) : rstr(r, k)])
+    .filter(([, text]) => text)
+    .map(([label, text]) => h("div", { class: "dt-note" }, h("b", {}, `${label}:`), ` ${text}`));
   return h("div", { class: "detail-doc" },
     h("div", { class: "dt-title" }, rstr(r, "alloy", "")),
     h("div", { class: "dt-gates" }, gates),
@@ -284,16 +304,22 @@ export function detailNode(r) {
 export function openPowdersWindow(cat, { isMobile }) {
   const doc = cat.doc;
   const rows = flatten(doc);
-  const filter = { supplier: null, alloy: null, lpbfOnly: true, gateCOnly: false, text: "" };
+  const filter = { supplier: null, alloy: null, alloyText: "", lpbfOnly: true, gateCOnly: false, text: "" };
 
   return openWindow("MDS Viewer — Third-party Powder Suppliers", () => {
     const proxy = new SortFilterProxy(rows.length, (s, c) => sortValue(rows[s], c), (s) => accepts(rows[s], filter));
-    const alloyCombo = h("select", { class: "combo alloy", "aria-label": "Alloy",
-                                     tip: "Vendor branding (forAM, MetcoAdd, Osprey, TEKMAT…), the PSD cut\n"
-                                       + "and the atomisation code are stripped, so the same alloy from\n"
-                                       + "different suppliers lands on one entry. The vendor's own wording\n"
-                                       + "is kept and shown in the detail pane." },
-      alloyItems(doc).map(([label, name], i) => h("option", { value: i ? name : "" }, label)));
+    // Hundreds of alloys: a box to type in, with the list as suggestions.
+    // A listed name filters to that alloy, other text to the names holding it.
+    const alloys = alloyItems(doc).slice(1);
+    const alloyCombo = h("input", { type: "search", class: "combo alloy", "aria-label": "Alloy", list: "powder-alloys",
+                                    placeholder: `All alloys (${alloys.length}) — type or pick`, autocomplete: "off",
+                                    tip: "Vendor branding (forAM, MetcoAdd, Osprey, TEKMAT…), the PSD cut\n"
+                                      + "and the atomisation code are stripped, so the same alloy from\n"
+                                      + "different suppliers lands on one entry. The vendor's own wording\n"
+                                      + "is kept and shown in the detail pane." });
+    const alloyList = h("datalist", { id: "powder-alloys" },
+      alloys.map(([label, name]) => h("option", { value: name, label })));
+    const alloyNames = new Set(alloys.map(([, name]) => name));
     const supCombo = h("select", { class: "combo supplier", "aria-label": "Supplier" },
       supplierItems(doc).map(([label, slug], i) => h("option", { value: i ? slug : "" }, label)));
     const lpbf = h("input", { type: "checkbox", checked: true });
@@ -312,7 +338,7 @@ export function openPowdersWindow(cat, { isMobile }) {
         const r = rows[s];
         const cls = [NUMERIC_COLS.includes(ci) ? "num" : "", ci === 5 ? "mono" : "",
           r.psd_pbf_suitable === false ? "coarse" : ci === 5 && gatesOf(r).has("C") ? "ok" : ""].filter(Boolean).join(" ");
-        const tip = truthy(r.psd_note) ? rstr(r, "psd_note") : truthy(r.notes) ? rstr(r, "notes") : null;
+        const tip = truthy(r.psd_note) ? rstr(r, "psd_note") : truthy(r.notes) ? notesText(r) || null : null;
         return { text: displayText(r, ci), cls, tip };
       },
       onSelect({ selected }) {
@@ -335,7 +361,11 @@ export function openPowdersWindow(cat, { isMobile }) {
 
     const upd = () => { count.textContent = `${proxy.rows.length} / ${rows.length} powders`; };
     const set = (k, v) => { filter[k] = v; table.refilter(); upd(); };
-    alloyCombo.addEventListener("change", () => set("alloy", alloyCombo.value || null));
+    alloyCombo.addEventListener("input", () => {
+      const text = alloyCombo.value.trim();
+      filter.alloy = alloyNames.has(text) ? text : null;
+      set("alloyText", filter.alloy ? "" : text.toLowerCase());
+    });
     supCombo.addEventListener("change", () => set("supplier", supCombo.value || null));
     lpbf.addEventListener("change", () => set("lpbfOnly", lpbf.checked));
     gateC.addEventListener("change", () => set("gateCOnly", gateC.checked));
@@ -348,7 +378,7 @@ export function openPowdersWindow(cat, { isMobile }) {
     const nFit = tally((r) => r.psd_pbf_suitable === true), nCoarse = tally((r) => r.psd_pbf_suitable === false);
     const bar = h("div", { class: "cat-bar" },
       h("span", { class: "cat-title" }, "⚗ Third-party Powder Suppliers"),
-      h("label", { class: "field" }, h("span", { class: "lbl" }, "Alloy:"), alloyCombo),
+      h("label", { class: "field" }, h("span", { class: "lbl" }, "Alloy:"), alloyCombo, alloyList),
       h("label", { class: "field" }, h("span", { class: "lbl" }, "Supplier:"), supCombo),
       h("label", { class: "check", tip: "Hide coarse cuts (45-106 / 45-150 µm), which are EBM / DED /\n"
         + "binder-jet feedstock rather than laser powder bed fusion." }, lpbf, "LPBF-suitable only"),

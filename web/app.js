@@ -316,7 +316,7 @@ async function openCatalog(kind) {
 
 function openSubmit() {
   const keyId = loaded.payload.key_id;
-  openSubmitDialog({ db: loaded.db, keyId, passphrase: keystore[keyId] });
+  openSubmitDialog({ db: loaded.db, keyId, passphrase: keystore[keyId], material: view.currentMaterial() });
 }
 
 function show(result) {

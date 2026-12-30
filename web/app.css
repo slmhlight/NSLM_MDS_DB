@@ -43,6 +43,7 @@ button, input, select { font: inherit; color: inherit; }
 .combo { background: #ffffff; border: 1px solid #c0c4ca; border-radius: 2px; padding: 2px 4px; height: 24px; }
 .combo.cat { min-width: 140px; }
 .combo.mat { min-width: 280px; max-width: 420px; }
+.combo.find { width: 150px; }
 .catlbl { color: #666; font-style: italic; margin-left: 4px; }
 .release { color: #888; font-size: 11px; white-space: nowrap; }
 .tools { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
@@ -81,6 +82,7 @@ fieldset.group > legend { color: var(--navy); padding: 0 4px; margin-left: 4px; 
 .textbox { background: var(--box); border: 1px solid var(--frame); margin: 0; padding: 6px 8px; color: var(--ink); }
 pre.textbox { font-family: var(--mono); font-size: 13px; line-height: 1.17; white-space: pre; overflow: auto; }
 pre.basic { max-height: 190px; }
+.basic-src { color: #888; font-size: 11px; margin-top: 4px; cursor: help; }
 .textbox.apps { min-height: 64px; max-height: 120px; overflow: auto; white-space: pre-wrap; }
 
 .htlbl { font-weight: bold; color: var(--navy); padding: 4px 0 6px; }
@@ -98,11 +100,19 @@ pre.basic { max-height: 190px; }
 .tabpane { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .tabpane > pre.textbox { flex: 1; min-height: 140px; }
 .placeholder { flex: 1; display: grid; place-items: center; color: #666; min-height: 120px; }
+.placeholder.none { min-height: 56px; }
 
 /* vendor tab: QTreeWidget + chart + report button */
 .vendor-tab { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 6px; }
+.vfilter { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.combo.vf { max-width: 230px; }
+.vf-count { color: #555; font-size: 12px; margin-left: auto; }
 .vtree-wrap { flex: none; border: 1px solid var(--frame); overflow: auto; max-height: 214px; min-height: 152px;
               background: #ffffff; }
+/* the table takes the height the chart does not need */
+.app.desktop .vtree-wrap { flex: 1 1 0; max-height: none; }
+.app.desktop .chart-row { flex: none; height: 260px; }
+.vtree .sub { display: none; }
 table.vtree { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
 .vtree th { position: sticky; top: 0; z-index: 2; background: var(--head); color: var(--navy); font-weight: bold;
             border: solid var(--line); border-width: 0 1px 1px 0; padding: 4px 2px; text-align: center;
@@ -147,6 +157,7 @@ table.comp { width: 100%; border-collapse: collapse; }
 .comp th:first-child { width: 100px; }
 .comp td { border: 1px solid var(--line); padding: 0 4px; height: 30px; }
 .comp td.el { text-align: center; }
+.comp td.none { color: #666; text-align: center; height: 56px; }
 
 /* QPushButton */
 .btn { background: #f0f0f0; color: #222222; border: 1px solid #c0c4ca; border-radius: 3px; padding: 4px 10px;
@@ -326,6 +337,11 @@ table.ctable { width: 100%; border-collapse: separate; border-spacing: 0; font-s
 .dt-note { margin-top: 8px; padding: 7px 10px; background: var(--alt); border-left: 3px solid #3a6cb0; font-size: 12px;
            color: #333; overflow-wrap: anywhere; }
 .dt-disclaimer { margin-top: 10px; color: #888; font-size: 11px; }
+.chem { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 1px 12px; }
+/* long supplier, alloy, process and atomization texts: cut, not the table widened */
+.powders .ctable td:nth-child(1), .powders .ctable td:nth-child(3),
+.powders .ctable td:nth-child(8), .powders .ctable td:nth-child(9) { max-width: 210px; overflow: hidden;
+                                                                    text-overflow: ellipsis; }
 
 /* the compare window */
 .cmp-head { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
@@ -353,7 +369,7 @@ table.cmp-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .app.mobile .field { display: grid; grid-template-columns: 72px minmax(0, 1fr); }
 .app.mobile .combo { min-width: 0; max-width: none; width: 100%; height: 36px; font-size: 16px; }
 .app.mobile .catlbl { margin: 0; }
-.app.mobile .tools { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+.app.mobile .tools { justify-content: flex-start; }
 .app.mobile .tool { padding: 8px 12px; }
 .app.mobile .split { display: block; }
 .app.mobile .splitter { display: none; }
@@ -363,8 +379,16 @@ table.cmp-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .app.mobile .tabpane > pre.textbox { min-height: 0; }
 .app.mobile .tab { padding: 9px 12px; }
 .app.mobile .vtree-wrap { max-height: 62vh; min-height: 0; }
-.app.mobile table.vtree { width: 900px; font-size: 13px; }
-.app.mobile .vtree td { height: 32px; }
+/* machine, post-treatment and layer move under the maker, so the measured
+   values are the columns beside it */
+.app.mobile table.vtree { width: max-content; min-width: 100%; table-layout: auto; font-size: 13px; }
+.app.mobile .vtree colgroup { display: none; }
+.app.mobile .vtree th:nth-child(2), .app.mobile .vtree th:nth-child(3), .app.mobile .vtree th:nth-child(4),
+.app.mobile .vtree td.c1, .app.mobile .vtree td.c2, .app.mobile .vtree td.c3 { display: none; }
+.app.mobile .vtree td { height: 40px; padding: 2px 8px; }
+.app.mobile .vtree td.c0 { max-width: 46vw; }
+.app.mobile .vtree .sub { display: block; color: #666; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.app.mobile .vfilter .combo { flex: 1 1 140px; }
 .app.mobile .vtree th:first-child,
 .app.mobile .vtree td.c0 { position: sticky; left: 0; z-index: 1; box-shadow: inset -1px 0 0 var(--line); }
 .app.mobile .vtree th:first-child { z-index: 3; }

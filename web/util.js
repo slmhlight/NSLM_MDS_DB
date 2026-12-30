@@ -1,7 +1,7 @@
 // Shared UI helpers: the desktop's text lookups, a small DOM builder,
 // Qt-style tooltips, toasts and modal dialogs.
 import { STR } from "./i18n.js";
-import { pyLen } from "./py.js";
+import { pyLen, pyStr, truthy } from "./py.js";
 
 // mds_dialog._T: the English string for a lang.py key.
 export function T(key, fallback = key) {
@@ -54,6 +54,39 @@ const MIN_RANGE_KEY = { yield_MPa: "yield_MPa_xy", yield_z_MPa: "yield_MPa_z",
 export function minMark(vd, field) {
   const r = vd?._value_ranges?.[MIN_RANGE_KEY[field]];
   return Array.isArray(r) && r.length === 2 && r[0] !== null && r[1] === null && r[0] === vd[field] ? "≥" : "";
+}
+
+// ASTM E140 Table 1 (non-austenitic steels): HV for HRC 20, 21 ... 68.
+const HRC_HV = [238, 243, 248, 254, 260, 266, 272, 279, 286, 294, 302, 310, 318, 327, 336, 345, 354, 363, 372, 382,
+                392, 402, 412, 423, 434, 446, 458, 471, 484, 498, 513, 528, 544, 560, 577, 595, 613, 633, 653, 674,
+                697, 720, 746, 772, 800, 832, 865, 900, 940];
+
+export function hrcToHv(hrc) {
+  if (!(hrc >= 20 && hrc <= 68)) return null;
+  const i = Math.floor(hrc) - 20, f = hrc - Math.floor(hrc);
+  return Math.round(f ? HRC_HV[i] + (HRC_HV[i + 1] - HRC_HV[i]) * f : HRC_HV[i]);
+}
+
+// A vendor entry's Vickers hardness: the printed HV, else the printed HRC
+// (_hardness_HRC, a number or a text like "≥42") converted with that table.
+// -> {value, mark, hrc}: mark is "≥" for a printed minimum and "≈" for a
+// converted figure; hrc is the printed HRC it came from, else null.
+export function hardnessHv(vd) {
+  const hv = vd?.hardness_HV;
+  if (truthy(hv)) return { value: hv, mark: minMark(vd, "hardness_HV"), hrc: null };
+  const m = /^\s*([≥≤<>]?)\s*(\d+(?:\.\d+)?)\s*$/.exec(String(vd?._hardness_HRC ?? ""));
+  const value = m ? hrcToHv(Number(m[2])) : null;
+  return value === null ? { value: null, mark: "", hrc: null } : { value, mark: `${m[1]}≈`, hrc: m[1] + m[2] };
+}
+export const HRC_NOTE = "converted from HRC with the ASTM E140 steel table; approximate for other alloys";
+
+// What tells two entries of one maker, machine, post-treatment and layer
+// apart: _variant_label, else the vendor key's last bracket when that is not
+// the layer ("... @ as-built (60μm) (param set C)" -> "param set C").
+export function variantOf(key, vd) {
+  if (truthy(vd?._variant_label)) return pyStr(vd, "_variant_label");
+  const m = /\(([^()]*)\)\s*$/.exec(String(key));
+  return m && !/^(?:[\d.]+\s*μm|layer \?)$/.test(m[1].trim()) ? m[1].trim() : "";
 }
 
 // h("div", {class: "x", onclick: fn}, child, "text", [nested, [lists]], ...)

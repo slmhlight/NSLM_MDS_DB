@@ -204,12 +204,13 @@ function vendorFields(idPrefix) {
   return { w, nodes, read: () => Object.fromEntries(Object.entries(w).map(([k, el]) => [k, el.value])) };
 }
 
-// ctx: {db, keyId, passphrase}
+// ctx: {db, keyId, passphrase, material}; material is the one on screen.
 export function openSubmitDialog(ctx) {
   const materials = Object.keys(ctx.db?.materials || {}).sort();
   return modal("MDS Viewer — Submit TDS contribution", (close) => {
     // Tab 1: add a vendor entry to an existing material
     const target = h("select", {}, materials.map((m) => h("option", { value: m }, m)));
+    if (materials.includes(ctx.material)) target.value = ctx.material;
     const v = vendorFields("sv");
     const vSrc = text({ placeholder: "https://vendor.com/path/to/datasheet.pdf", inputmode: "url" });
     const vNotes = h("textarea", { rows: "2" });

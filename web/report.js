@@ -1,8 +1,8 @@
-// report_generator.build_report_html for the web viewer: the same
-// self-contained HTML report, character for character, built from the
-// checked vendor rows. The only addition is a CSP meta tag, because a
-// report opened from a blob: URL runs with this page's origin.
-import { esc, isHttpUrl, minMark } from "./util.js";
+// The self-contained HTML report (report_generator.build_report_html),
+// built from the checked vendor rows. It carries a CSP meta tag, because a
+// report opened from a blob: URL runs with this page's origin, and names
+// the data release it was made from.
+import { esc, isHttpUrl, minMark, hardnessHv, variantOf, HRC_NOTE } from "./util.js";
 import { pyFixed, pyFloat, pyOr, pySlice, pyStr, strValue, truthy } from "./py.js";
 
 // _num: v as a float if numeric and non-zero, else null.
@@ -88,7 +88,7 @@ const METRICS = [
 ];
 
 // Chart x-axis label; ' | ' is the line break svgBarChart splits on.
-function vendorShortLabel(vd) {
+function vendorShortLabel(key, vd) {
   const manuf = pySlice(pyOr(vd, "manufacturer", "?"), 14);
   const machine = pySlice(pyOr(vd, "machine", ""), 14);
   const post = pyOr(vd, "post_treatment", "");
@@ -97,6 +97,8 @@ function vendorShortLabel(vd) {
   const line3 = ["as-built", ""].includes(post.toLowerCase()) ? "" : pySlice(post, 14);
   const parts = [manuf, line2];
   if (line3) parts.push(`(${line3})`);
+  const variant = variantOf(key, vd);
+  if (variant) parts.push(pySlice(variant, 16));
   return parts.join(" | ");
 }
 
@@ -138,8 +140,11 @@ function htRows(ht) {
 }
 
 function vendorDetailRows(selected) {
-  return selected.map(([, vd]) => {
+  return selected.map(([key, vd]) => {
     const tds = vd.tds_link;
+    const hard = hardnessHv(vd);
+    const variant = variantOf(key, vd);
+    const post = pyOr(vd, "post_treatment", "-");
     const tdsHtml = truthy(tds) && isHttpUrl(tds)
       ? `<a href="${esc(tds)}" target="_blank" rel="noopener noreferrer">TDS</a>`
       : '<span class="muted">-</span>';
@@ -155,14 +160,14 @@ function vendorDetailRows(selected) {
     return "<tr>"
       + `<td>${esc(pyOr(vd, "manufacturer", "-"))}</td>`
       + `<td>${esc(pyOr(vd, "machine", "-"))}</td>`
-      + `<td>${esc(pyOr(vd, "post_treatment", "-"))}</td>`
+      + `<td>${esc(variant ? `${post} · ${variant}` : post)}</td>`
       + `<td>${fmt(vd.layer_thickness_um, 0)}</td>`
       + `<td>${cell("yield_MPa")}</td>`
       + `<td>${cell("yield_z_MPa")}</td>`
       + `<td>${cell("uts_xy_MPa")}</td>`
       + `<td>${cell("uts_z_MPa")}</td>`
       + `<td>${elong}</td>`
-      + `<td>${cell("hardness_HV")}</td>`
+      + `<td>${hard.mark}${fmt(hard.value)}</td>`
       + `<td>${ra}</td>`
       + `<td>${tdsHtml}</td>`
       + "</tr>";
@@ -197,21 +202,23 @@ const CSS = `
     .unit { color: #888; font-weight: normal; font-size: 12px; }
     a { color: #0066cc; text-decoration: none; }
     a:hover { text-decoration: underline; }
+    .note { color: #888; font-size: 11px; margin: 8px 0 0; }
     .footer { color: #888; font-size: 11px; margin-top: 32px; text-align: center; }
     `;
 
 const pad2 = (n) => String(n).padStart(2, "0");
 
 // selected: [vendor_key, vendor_entry] for every checked row, in tree order.
-export function buildReportHtml(materialName, props, selected, now = new Date()) {
+export function buildReportHtml(materialName, props, selected, now = new Date(), release = "") {
   const stamp = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} `
     + `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
 
   const charts = METRICS.map(([field, unit, header]) => {
     const points = [];
-    for (const [, vd] of selected) {
-      const n = num(vd[field]);
-      if (n !== null) points.push([vendorShortLabel(vd), n, minMark(vd, field)]);
+    for (const [key, vd] of selected) {
+      const hard = field === "hardness_HV" ? hardnessHv(vd) : null;
+      const n = num(hard ? hard.value : vd[field]);
+      if (n !== null) points.push([vendorShortLabel(key, vd), n, hard ? hard.mark : minMark(vd, field)]);
     }
     return svgBarChart(header, unit, points);
   });
@@ -224,10 +231,13 @@ export function buildReportHtml(materialName, props, selected, now = new Date())
     ["Poisson ratio", fmt(props.poisson, 3), ""],
     ["Thermal cond.", fmt(props.thermal_k, 1), "W/m·K"],
     ["Specific heat Cp", fmt(props.cp, 0), "J/kg·K"],
-    ["Thermal expansion", fmt(props.cte, 1), "1e-6/K"],
+    ["Thermal expansion", fmt(props.cte, 1), "10⁻⁶/K"],
   ];
   const propsHtml = physical.map(([lbl, v, u]) =>
     `<div><b>${esc(lbl)}</b>: ${v} <span class="muted">${esc(u)}</span></div>`).join("");
+
+  const basicNote = typeof props._basic_source === "string" && props._basic_source
+    ? `<p class="note">${esc(props._basic_source)}</p>` : "";
 
   const refs = Array.isArray(props.ref_urls) ? props.ref_urls : [];
   const refsHtml = refs.filter((e) => Array.isArray(e) && e.length >= 2).map((e) => {
@@ -236,6 +246,8 @@ export function buildReportHtml(materialName, props, selected, now = new Date())
       ? `<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a></li>`
       : `<li>${esc(label)}</li>`;
   }).join("") || '<li class="muted">(none)</li>';
+  const hrcNote = selected.some(([, vd]) => hardnessHv(vd).hrc)
+    ? `<p class="note">≈ ${esc(HRC_NOTE)}.</p>` : "";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -251,13 +263,14 @@ export function buildReportHtml(materialName, props, selected, now = new Date())
 <div class="meta">
   <strong>Material:</strong> ${esc(materialName)}
   &nbsp;·&nbsp; <strong>Category:</strong> ${esc(pyOr(props, "category", "-"))}
+  &nbsp;·&nbsp; <strong>Data release:</strong> ${esc(release || "-")}
   &nbsp;·&nbsp; <strong>Generated:</strong> ${stamp}
   &nbsp;·&nbsp; <strong>Selected entries:</strong> ${selected.length}
 </div>
 
 <div class="section">
   <h2>Basic Physical &amp; Thermal Properties</h2>
-  <div class="props-grid">${propsHtml}</div>
+  <div class="props-grid">${propsHtml}</div>${basicNote}
 </div>
 
 <div class="section">
@@ -292,7 +305,7 @@ export function buildReportHtml(materialName, props, selected, now = new Date())
       <th>TDS</th>
     </tr></thead>
     <tbody>${vendorDetailRows(selected)}</tbody>
-  </table>
+  </table>${hrcNote}
 </div>
 
 <div class="section">
@@ -306,7 +319,7 @@ export function buildReportHtml(materialName, props, selected, now = new Date())
 </div>
 
 <div class="footer">
-  Generated by MDS Viewer · ${stamp}
+  Generated by MDS Viewer · data release ${esc(release || "-")} · ${stamp}
 </div>
 
 </body>

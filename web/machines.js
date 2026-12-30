@@ -471,7 +471,7 @@ export function openMachinesWindow(cat, { isMobile }) {
       h("label", { class: "field" }, h("span", { class: "lbl" }, "Search:"), search),
       compareBtn, h("span", { class: "stretch" }), count);
     const foot = h("div", { class: "cat-foot" },
-      "Static hardware reference — not part of the encrypted material DB, not auto-updated. "
+      "Hardware reference from the vendors' own pages and data sheets, updated with the data releases. "
       + "Prices are rough industry estimates. ", h("span", { class: "dim" }, pyStr(doc, "_updated", "")));
     return [bar, catSplit(table.el, h("div", { class: "cat-detail" }, detailImg, detailTxt), "machines"), foot];
   }, { className: "catalog machines" });

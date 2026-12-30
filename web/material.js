@@ -1,7 +1,7 @@
 // The material window (mds_dialog.open_mds_qt), as a page. Kept in the
 // desktop's order and naming so the two can be read side by side.
 import { T, trDb, plain, padEnd, padStart, h, openExternal, isHttpUrl, toast,
-         messageBox, storageGet, storageSet, hideTip, minMark } from "./util.js";
+         messageBox, storageGet, storageSet, hideTip, minMark, hardnessHv, variantOf, HRC_NOTE } from "./util.js";
 import { fmtCell, fmtNum, pyFloat, pyOr, pySlice, pyStr, safeNum, strValue, truthy } from "./py.js";
 import { drawChart } from "./chart.js";
 import { buildReportHtml, reportFilename } from "./report.js";
@@ -14,7 +14,16 @@ const MAJOR_ORDER = { "Nikon SLM Solutions": 0, EOS: 1, Renishaw: 2, "3D Systems
 const VENDOR_COLS = [T("MD_COL_MFG"), T("MD_COL_MACHINE"), T("MD_COL_POST"), "Layer\nμm",
                      "YS XY\nMPa", "YS Z\nMPa", "UTS XY\nMPa", "UTS Z\nMPa",
                      T("MD_COL_ELONG"), T("MD_COL_HARD"), "Ra\nμm", T("MD_COL_TDS")];
-const COL_PCTS = [13, 13, 9, 6, 7, 7, 7, 7, 7, 7, 11, 6];
+const COL_PCTS = [12, 12, 13, 5, 7, 7, 7, 7, 7, 7, 10, 6];
+
+// (label, field, decimals, unit) of the basic block; magnetic is text.
+const BASIC = [["MD_BASIC_DENSITY", "density", 3, "g/cm³"], ["MD_BASIC_MELT", "melt", 0, "°C"],
+               ["MD_BASIC_MAG", "magnetic", null, ""], ["MD_BASIC_YOUNGS", "E", 0, "GPa"],
+               ["MD_BASIC_POISSON", "poisson", 3, ""], ["MD_BASIC_THERMK", "thermal_k", 1, "W/m·K"],
+               ["MD_BASIC_CP", "cp", 0, "J/kg·K"], ["MD_BASIC_CTE", "cte", 1, "10⁻⁶/K"]];
+// Heat-treatment keys that are not words; the others are shown as they are.
+const HT_LABEL = { as_built: "As-built", stress_relieved: "Stress-relieved", HT_HIP: "HT + HIP",
+                   HT_HIP_age: "HT + HIP + age", HT_aged: "HT + aged" };
 
 const METRICS = [["UTS XY (MPa)", "uts"], ["UTS Z (MPa)", "uts_z"], ["YS XY (MPa)", "ys"],
                  ["YS Z (MPa)", "ys_z"], [T("MD_RADIO_ELONG_XY"), "elong_xy"],
@@ -96,6 +105,8 @@ export function mountMaterialView(host, ctx) {
                                  + "(refractory metals not listed by Nikon → 'Other')." },
     [ALL, ...catOrder].map((c) => h("option", { value: c }, c)));
   const matSel = h("select", { class: "combo mat", "aria-label": "Material" });
+  const matFind = h("input", { type: "search", class: "combo find", placeholder: "Search materials…",
+                               "aria-label": "Search materials", autocomplete: "off" });
   const catLbl = h("span", { class: "catlbl" });
   // Which data is on screen: the release, its key and the DB's own version.
   const release = h("span", { class: "release",
@@ -121,7 +132,7 @@ export function mountMaterialView(host, ctx) {
     h("div", { class: "pick" },
       h("label", { class: "field" }, h("span", { class: "lbl" }, plain(T("MD_CAT_FILTER"))), catSel),
       h("label", { class: "field" }, h("span", { class: "lbl" }, plain(T("MD_MAT"))), matSel),
-      catLbl, release),
+      matFind, catLbl, release),
     tools);
   const banner = h("div", { class: "banner", hidden: true });
   const bodyHost = h("main", { class: "body" });
@@ -131,7 +142,8 @@ export function mountMaterialView(host, ctx) {
   let currentCat = ALL;
 
   function populate(cat, keep) {
-    const shown = cat === ALL ? names : names.filter((m) => matToCat[m] === cat);
+    const q = matFind.value.trim().toLowerCase();
+    const shown = names.filter((m) => (cat === ALL || matToCat[m] === cat) && m.toLowerCase().includes(q));
     matSel.replaceChildren(...shown.map((m) => h("option", { value: m }, m)));
     // Keep the current material selected if it survives the filter
     if (keep && shown.includes(keep)) matSel.value = keep;
@@ -151,6 +163,11 @@ export function mountMaterialView(host, ctx) {
     if (shown.length) show(matSel.value);
   });
   matSel.addEventListener("change", () => show(matSel.value));
+  // Typing narrows the list; the first match is shown once the current one drops out.
+  matFind.addEventListener("input", () => {
+    const shown = populate(currentCat, current);
+    if (shown.length && matSel.value !== current) show(matSel.value);
+  });
 
   // ---- body ----
   function buildBody(matName, props) {
@@ -161,20 +178,26 @@ export function mountMaterialView(host, ctx) {
       const t = T(key);
       return t + " ".repeat(Math.max(2, w - t.length));
     };
-    const basicLines = [
-      `  ${lbl("MD_BASIC_DENSITY")}: ${padStart(fmtNum(props.density, 3), 10)} g/cm3`,
-      `  ${lbl("MD_BASIC_MELT")}: ${padStart(fmtNum(props.melt, 0), 10)} C`,
-      `  ${lbl("MD_BASIC_MAG")}: ${trv(props, "magnetic", "-")}`,
-      `  ${lbl("MD_BASIC_YOUNGS")}: ${padStart(fmtNum(props.E, 0), 10)} GPa`,
-      `  ${lbl("MD_BASIC_POISSON")}: ${padStart(fmtNum(props.poisson, 3), 10)}`,
-      `  ${lbl("MD_BASIC_THERMK")}: ${padStart(fmtNum(props.thermal_k, 1), 10)} W/m K`,
-      `  ${lbl("MD_BASIC_CP")}: ${padStart(fmtNum(props.cp, 0), 10)} J/kg K`,
-      `  ${lbl("MD_BASIC_CTE")}: ${padStart(fmtNum(props.cte, 1), 10)} 10-6/K`,
-    ];
-    const basicBox = group(T("MD_BASIC_PHYS"), h("pre", { class: "textbox mono basic" }, basicLines.join("\n")));
+    const labelW = Math.max(...BASIC.map(([key]) => T(key).length));
+    const basicLines = BASIC.map(([key, field, digits, unit]) => {
+      const head = `  ${padEnd(T(key), labelW)} : `;
+      return digits === null ? head + trv(props, field, "-")
+        : `${head}${padStart(fmtNum(props[field], digits), 8)} ${unit}`.trimEnd();
+    });
+    const noBasic = BASIC.every(([, field]) => !truthy(props[field]) || props[field] === "-");
+    // _basic_source: these figures are reference data, not what the vendor sheets print.
+    const basicSrc = typeof props._basic_source === "string" && props._basic_source
+      ? h("div", { class: "basic-src", tip: props._basic_source },
+          "Reference values, not from the vendor sheets — point here for the sources")
+      : null;
+    const basicBox = group(T("MD_BASIC_PHYS"), noBasic
+      ? h("div", { class: "placeholder none" }, "No basic physical properties are recorded for this material.")
+      : h("pre", { class: "textbox mono basic" }, basicLines.join("\n")), basicSrc);
 
     const tabs = tabWidget();
     const ht = isDict(props.heat_treatments) ? props.heat_treatments : {};
+    const vendors = isDict(props.vendors) ? props.vendors : {};
+    const htNote = isDict(db._heat_treatments) ? db._heat_treatments : {};
     if (Object.keys(ht).length) {
       for (const [htKey, d] of Object.entries(ht)) {
         if (!isDict(d)) continue;
@@ -195,13 +218,14 @@ export function mountMaterialView(host, ctx) {
           T("MD_HT_STD"),
           `  ${notes}`,
         ];
-        tabs.add(trDb(htKey), h("pre", { class: "textbox mono ht" }, content.join("\n")));
+        tabs.add(HT_LABEL[htKey] ?? trDb(htKey), h("pre", { class: "textbox mono ht" }, content.join("\n")),
+                 typeof htNote[htKey] === "string" ? htNote[htKey] : null);
       }
-    } else {
+    } else if (!Object.keys(vendors).length) {
+      // With vendor entries the vendor tab is the page; an empty tab before it says nothing.
       tabs.add(T("MD_NO_DATA_TAB"), h("div", { class: "placeholder" }, T("MD_NO_HEAT")));
     }
 
-    const vendors = isDict(props.vendors) ? props.vendors : {};
     if (Object.keys(vendors).length) tabs.add(T("MD_TAB_VENDOR"), vendorTab(matName, props, vendors));
     tabs.select(0);
 
@@ -224,13 +248,13 @@ export function mountMaterialView(host, ctx) {
     const comp = Array.isArray(props.composition) ? props.composition : [];
     const compBox = group(T("MD_COMP"), h("div", { class: "comp-wrap" }, h("table", { class: "comp" },
       h("thead", {}, h("tr", {}, h("th", {}, "Element"), h("th", {}, "wt %"))),
-      h("tbody", {}, comp.map((c) => {
+      h("tbody", {}, comp.length ? comp.map((c) => {
         let el, pct;
         if (isDict(c)) [el, pct] = [pyStr(c, "element", "?"), pyStr(c, "pct", "-")];
         else if (Array.isArray(c) && c.length >= 2) [el, pct] = [pyStr(c, 0), pyStr(c, 1)];
         else [el, pct] = [strValue(c), "-"];
         return h("tr", {}, h("td", { class: "el" }, el), h("td", {}, pct));
-      })))));
+      }) : h("tr", {}, h("td", { colspan: "2", class: "none" }, "No composition is recorded for this material."))))));
     compBox.classList.add("comp-box");
 
     const appsBox = group(T("MD_APP"),
@@ -252,6 +276,9 @@ export function mountMaterialView(host, ctx) {
       if (!isDict(vd)) continue;
       const tds = truthy(vd.tds_link) ? vd.tds_link : null;
       const cell = (f) => minMark(vd, f) + fmtCell(vd[f]);
+      const hard = hardnessHv(vd);
+      const variant = variantOf(key, vd);
+      const post = pyOr(vd, "post_treatment", "-");
       const fmtElong = () => {
         const xy = vd.elongation_xy_pct ?? null, z = vd.elongation_z_pct ?? null;
         if (xy === null && z === null) return fmtCell(vd.elongation_pct);
@@ -268,14 +295,14 @@ export function mountMaterialView(host, ctx) {
       const cells = [
         pyStr(vd, "manufacturer", key),
         pyOr(vd, "machine", "-"),
-        pyOr(vd, "post_treatment", "-"),
+        variant ? `${post} · ${variant}` : post,
         fmtCell(vd.layer_thickness_um),
         cell("yield_MPa"),
         cell("yield_z_MPa"),
         cell("uts_xy_MPa"),
         cell("uts_z_MPa"),
         fmtElong(),
-        cell("hardness_HV"),
+        hard.mark + fmtCell(hard.value),
         fmtRa(),
         tds ? "📄" : "-",
       ];
@@ -285,16 +312,19 @@ export function mountMaterialView(host, ctx) {
         3: sortVal(vd.layer_thickness_um), 4: sortVal(vd.yield_MPa), 5: sortVal(vd.yield_z_MPa),
         6: sortVal(vd.uts_xy_MPa), 7: sortVal(vd.uts_z_MPa),
         8: sortVal(vd.elongation_xy_pct ?? vd.elongation_z_pct ?? vd.elongation_pct),
-        9: sortVal(vd.hardness_HV), 10: sortVal(vd.surface_ra_lo ?? vd.surface_ra_hi),
+        9: sortVal(hard.value), 10: sortVal(vd.surface_ra_lo ?? vd.surface_ra_hi),
         11: tds ? 1 : 0,
       });
-      rows.push({ key, vd, cells, sort, tds, tip: rowTooltip(vd, tds), checked: false, tr: null });
+      rows.push({ key, vd, post, variant, hard, cells, sort, tds, tip: rowTooltip(vd, tds), checked: false,
+                  tr: null, box: null });
     }
 
     // Pre-sort as the desktop does, then the tree's own initial sort:
     // column 0 (Mfg) descending, a stable sort over that order.
     rows.sort((a, b) => ((MAJOR_ORDER[a.cells[0]] ?? 99) - (MAJOR_ORDER[b.cells[0]] ?? 99))
       || cmpText(a.cells[0], b.cells[0]) || cmpText(a.cells[1], b.cells[1]) || cmpText(a.cells[2], b.cells[2]));
+    const makers = [...new Set(rows.map((r) => r.cells[0]))];
+    const posts = [...new Set(rows.map((r) => r.post))].sort(cmpText);
     let sortCol = 0, sortDesc = true;
     sortRows(rows, sortCol, sortDesc);
 
@@ -308,28 +338,59 @@ export function mountMaterialView(host, ctx) {
     const treeWrap = h("div", { class: "vtree-wrap" }, table);
     let selected = null;
 
+    // filters: the rows of one maker or one post-treatment. A ticked row
+    // stays ticked, and in the chart, while it is filtered out of the table.
+    const pick = (label, all, values) => h("select", { class: "combo vf", "aria-label": label, onchange: renderRows },
+      h("option", { value: "" }, all), values.map((v) => h("option", { value: v }, v)));
+    const makerSel = pick("Manufacturer", "All manufacturers", makers);
+    const postSel = pick("Post-treatment", "All post-treatments", posts);
+    const shows = (r) => (!makerSel.value || r.cells[0] === makerSel.value) && (!postSel.value || r.post === postSel.value);
+    const tally = h("span", { class: "vf-count" });
+    const untick = h("button", { type: "button", class: "linkish", onclick: () => {
+      for (const r of rows) {
+        r.checked = false;
+        if (r.box) r.box.checked = false;
+      }
+      updateTally();
+      redraw();
+    } }, "Untick all");
+    function updateTally() {
+      const ticked = rows.filter((r) => r.checked).length;
+      tally.textContent = `${rows.filter(shows).length} of ${rows.length} entries · `
+        + (ticked ? `${ticked} ticked` : "tick entries to chart them");
+      untick.hidden = !ticked;
+      chartRow.hidden = !ticked;          // until then the table has the room
+    }
+
     function renderRows() {
       ths.forEach((th, ci) => {
         th.classList.toggle("sorted", ci === sortCol);
         th.querySelector(".sort-ind").textContent = ci === sortCol ? (sortDesc ? "▼" : "▲") : "";
         th.setAttribute("aria-sort", ci === sortCol ? (sortDesc ? "descending" : "ascending") : "none");
       });
-      tbody.replaceChildren(...rows.map((r) => {
+      tbody.replaceChildren(...rows.filter(shows).map((r) => {
         if (!r.tr) r.tr = rowElement(r);
         return r.tr;
       }));
+      updateTally();
     }
 
     function rowElement(r) {
-      const box = h("input", { type: "checkbox", "aria-label": `Compare ${r.cells[0]} ${r.cells[1]}` });
-      box.addEventListener("change", () => { r.checked = box.checked; redraw(); });
+      const box = r.box = h("input", { type: "checkbox", "aria-label": `Compare ${r.key}` });
+      box.addEventListener("change", () => { r.checked = box.checked; updateTally(); redraw(); });
+      // A phone shows machine, post-treatment and layer under the maker instead of in columns.
+      const sub = [r.cells[1], r.cells[2], r.cells[3] === "-" ? null : `${r.cells[3]} μm`].filter(Boolean).join(" · ");
       const tds = r.cells.map((text, ci) => {
-        if (ci === 0) return h("td", { class: "c0", tip: r.tip || null }, h("label", { class: "cb" }, box), h("span", {}, text));
+        if (ci === 0) {
+          return h("td", { class: "c0", tip: r.tip || null }, h("label", { class: "cb" }, box),
+            h("span", {}, text), h("span", { class: "sub" }, sub));
+        }
         if (ci === 11 && r.tds) {
           return h("td", { class: "c11 link", tip: `Click — open TDS\n${r.tds}`,
                            onclick: (e) => { e.stopPropagation(); openTds(r.tds); } }, text);
         }
-        return h("td", { class: `c${ci}` }, text);
+        const tip = ci === 9 && r.hard.hrc ? `${r.hard.hrc} HRC: ${HRC_NOTE}` : ci === 2 && r.variant ? text : null;
+        return h("td", { class: `c${ci}`, tip }, text);
       });
       const tr = h("tr", { dataset: { key: r.key } }, tds);
       tr.addEventListener("click", () => {
@@ -383,7 +444,7 @@ export function mountMaterialView(host, ctx) {
     let size = [0, 0];
     function redraw() {
       const [w, hgt] = size;
-      if (w > 0 && hgt > 0) drawChart(svg, chartData(rows.filter((r) => r.checked).map((r) => r.vd), metric), metric, w, hgt);
+      if (w > 0 && hgt > 0) drawChart(svg, chartData(rows.filter((r) => r.checked), metric), metric, w, hgt);
     }
     new ResizeObserver(([entry]) => {
       const r = entry.contentRect;
@@ -396,11 +457,13 @@ export function mountMaterialView(host, ctx) {
                                       + "and charts for every checked vendor entry.",
                                     onclick: () => makeReport(matName, props, rows) }, T("MD_REPORT_BTN"));
 
+    const chartRow = h("div", { class: "chart-row" }, h("div", { class: "chart-col" }, chipBar, canvas), metricBox);
     renderRows();
     setMetric(metric);
     return h("div", { class: "vendor-tab" },
+      h("div", { class: "vfilter" }, makerSel, postSel, tally, untick),
       treeWrap,
-      h("div", { class: "chart-row" }, h("div", { class: "chart-col" }, chipBar, canvas), metricBox),
+      chartRow,
       h("div", { class: "report-row" }, reportBtn));
   }
 
@@ -418,23 +481,14 @@ export function mountMaterialView(host, ctx) {
     }
     const now = new Date();
     const name = reportFilename(matName, now);
-    const url = URL.createObjectURL(new Blob([buildReportHtml(matName, props, selected, now)],
+    const url = URL.createObjectURL(new Blob([buildReportHtml(matName, props, selected, now, ctx.release.date)],
                                              { type: "text/html;charset=utf-8" }));
-    if (matchMedia("(pointer: coarse)").matches) {
-      // Phones: one tap to view, one to keep -- a download plus a new tab at once is too much.
-      await messageBox("Report generated", h("div", {},
-        `Generated report from ${selected.length} entries.`,
-        h("div", { class: "pdf-ready" },
-          h("a", { class: "btn default", href: url, target: "_blank" }, "Open report"),
-          h("a", { class: "btn", href: url, download: name }, "Save"))));
-      return;
-    }
-    const a = h("a", { href: url, download: name });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    window.open(url, "_blank");
-    toast(`Generated report from ${selected.length} entries.\n${name}`);
+    // One click to look, one to keep: nothing is saved until it is asked for.
+    await messageBox("Report generated", h("div", {},
+      `Generated report from ${selected.length} entries.`,
+      h("div", { class: "pdf-ready" },
+        h("a", { class: "btn default", href: url, target: "_blank" }, "Open report"),
+        h("a", { class: "btn", href: url, download: name }, "Save"))));
   }
 
   // ---- reference / MDS: collapsible, default closed. The maintainer's
@@ -560,6 +614,7 @@ export function mountMaterialView(host, ctx) {
     currentMaterial: () => current,
     select(name) {
       if (!Object.hasOwn(mats, name)) return;
+      matFind.value = "";
       if (!populate(currentCat, name).includes(name)) {
         currentCat = ALL;
         catSel.value = ALL;
@@ -580,12 +635,14 @@ export function mountMaterialView(host, ctx) {
 }
 
 // _VendorBarChart.collect_data: [label, value, lo, hi, mark] for the checked
-// entries (in tree order) that have the metric; lo/hi is the published
-// range when the vendor gives one, else null; mark is "≥" for a printed minimum.
-export function chartData(entries, metric) {
+// rows (in tree order) that have the metric; lo/hi is the published
+// range when the vendor gives one, else null; mark is "≥" for a printed
+// minimum and "≈" for a hardness converted from HRC.
+export function chartData(rows, metric) {
   const data = [];
-  for (const vd of entries) {
-    const v = vd[METRIC_FIELD[metric]];
+  for (const { vd, variant, hard } of rows) {
+    const isHard = metric === "hardness_HV";
+    const v = isHard ? hard.value : vd[METRIC_FIELD[metric]];
     if (v === null || v === undefined || v === 0 || v === false) continue;
     const manuf = pySlice(pyOr(vd, "manufacturer", "?"), 12);
     const machine = pyOr(vd, "machine", "");
@@ -595,6 +652,7 @@ export function chartData(entries, metric) {
     const lbl2 = (pySlice(machine, 10) + lt).trim();
     const parts = lbl2 ? [manuf, lbl2] : [manuf];
     if (post && post.toLowerCase() !== "as-built") parts.push(`(${pySlice(post, 8)})`);
+    if (variant) parts.push(pySlice(variant, 16));
     let lo = null, hi = null, bad = false;
     const vr = isDict(vd._value_ranges) ? vd._value_ranges : {};
     for (const rk of RANGE_KEYS[metric] || []) {
@@ -605,7 +663,7 @@ export function chartData(entries, metric) {
         break;
       }
     }
-    if (!bad) data.push([parts.join("\n"), safeNum(v, 0), lo, hi, minMark(vd, METRIC_FIELD[metric])]);
+    if (!bad) data.push([parts.join("\n"), safeNum(v, 0), lo, hi, isHard ? hard.mark : minMark(vd, METRIC_FIELD[metric])]);
   }
   return data;
 }
@@ -671,9 +729,9 @@ function tabWidget() {
   });
   return {
     el: h("div", { class: "tabs" }, bar, panes),
-    add(title, content) {
+    add(title, content, tip = null) {
       const i = tabs.length;
-      const btn = h("button", { type: "button", role: "tab", class: "tab", onclick: () => select(i) }, title);
+      const btn = h("button", { type: "button", role: "tab", class: "tab", tip, onclick: () => select(i) }, title);
       const pane = h("div", { class: "tabpane", role: "tabpanel" }, content);
       tabs.push({ btn, pane });
       bar.append(btn);
